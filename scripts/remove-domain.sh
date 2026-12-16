@@ -4,15 +4,18 @@
 set -e
 
 # Get a list of configured domains
-DOMAINS=$(ls -1 nginx/conf.d/ | grep -v '\.gitkeep' | sed 's/\.conf$//')
+DOMAINS=()
+for config in nginx/conf.d/*.conf; do
+  [ -f "$config" ] && DOMAINS+=("$(basename "$config" .conf)")
+done
 
-if [ -z "$DOMAINS" ]; then
+if [ ${#DOMAINS[@]} -eq 0 ]; then
   echo "No configured domains found to remove."
   exit 0
 fi
 
 echo "Which domain would you like to remove?"
-select DOMAIN in $DOMAINS; do
+select DOMAIN in "${DOMAINS[@]}"; do
   if [ -n "$DOMAIN" ]; then
     break
   else
@@ -29,21 +32,25 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
 fi
 
 echo ""
-echo "### Step 1: Deleting Let's Encrypt certificate for $DOMAIN... ###"
-docker-compose run --rm certbot delete --cert-name "$DOMAIN" || true
-# We use '|| true' to prevent the script from exiting if certbot fails
-# (e.g., if the certificate was already removed manually).
-
-CONFIG_FILE="nginx/conf.d/${DOMAIN}.conf"
-if [ -f "$CONFIG_FILE" ]; then
-    echo "### Step 2: Removing Nginx configuration file... ###"
-    rm "$CONFIG_FILE"
-else
-    echo "### WARNING: Nginx configuration file not found at $CONFIG_FILE. ###"
+echo "### Removing Nginx configuration for $DOMAIN... ###"
+if ! docker-compose exec -T nginx test -d /etc/letsencrypt; then
+  echo "Start the production gateway first." >&2
+  exit 1
 fi
+CONFIG_FILE="nginx/conf.d/${DOMAIN}.conf"
+BACKUP=$(mktemp nginx/conf.d/.remove.XXXXXX)
+mv "$CONFIG_FILE" "$BACKUP"
+if ! docker-compose exec -T nginx nginx -t || ! docker-compose exec -T nginx nginx -s reload; then
+  mv "$BACKUP" "$CONFIG_FILE"
+  exit 1
+fi
+rm "$BACKUP"
 
-echo "### Step 3: Reloading Nginx configuration... ###"
-docker-compose exec nginx nginx -s reload
+echo "### Deleting Let's Encrypt certificate for $DOMAIN... ###"
+if ! docker-compose run --rm certbot delete --non-interactive --cert-name "$DOMAIN"; then
+  echo "Domain removed, but certificate deletion failed for $DOMAIN." >&2
+  exit 1
+fi
 
 echo ""
 echo "=================================================================="

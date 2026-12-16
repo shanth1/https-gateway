@@ -281,10 +281,12 @@ This mode is ideal for testing HTTPS connections on your local machine without n
     Copy the template and replace the placeholders.
 
     ```sh
-    cp nginx/templates/local.conf.template nginx/conf.d/my-app.local.conf
+    cp nginx/templates/local.conf.template nginx/local-conf.d/my-app.local.conf
     ```
 
-    Edit `nginx/conf.d/my-app.local.conf`, specifying `<DOMAIN>`, `<SERVICE_NAME>` (the container name of your local application), and `<SERVICE_PORT>`.
+    Edit `nginx/local-conf.d/my-app.local.conf`, specifying `<DOMAIN>`, `<SERVICE_NAME>` (the container name of your local application), and `<SERVICE_PORT>`.
+
+    When upgrading, move only local configs from `nginx/conf.d/` to `nginx/local-conf.d/`. Stop the current gateway before switching modes because both use ports 80 and 443.
 
 4.  **Start the local gateway:**
 
@@ -321,7 +323,7 @@ The output will show how many days are left until each certificate expires.
   ./gateway.sh renew
   ```
 
-  _Note: Certbot will not renew a certificate if it has more than 30 days until expiration._
+  This forces renewal regardless of expiration date. After successful renewal, Nginx checks its configuration and reloads the certificates within 30 seconds.
 
 - **View logs:**
   If something goes wrong, the Nginx logs are the first place to look.

@@ -5,6 +5,18 @@ services:
     image: nginx:1.25-alpine
     container_name: ${COMPOSE_PROJECT_NAME}-nginx
     restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - |
+        (
+          while sleep 30; do
+            if [ -f /var/www/certbot/.reload-nginx ]; then
+              nginx -t && nginx -s reload && rm -f /var/www/certbot/.reload-nginx
+            fi
+          done
+        ) &
+        exec nginx -g 'daemon off;'
     ports:
       - '80:80'
       - '443:443'
@@ -25,14 +37,17 @@ services:
     volumes:
       - certbot_certs:/etc/letsencrypt
       - certbot_www:/var/www/certbot
-    command: >
-      sh -c "
-        trap exit TERM;
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ "$$#" -gt 0 ]; then exec certbot "$$@"; fi
+        trap exit TERM
         while :; do
-          certbot renew --quiet;
-          sleep 12h & wait $${!};
-        done;
-      "
+          certbot renew --quiet --deploy-hook 'touch /var/www/certbot/.reload-nginx'
+          sleep 12h & wait $$!
+        done
+      - --
     networks:
       - gateway-net
 
