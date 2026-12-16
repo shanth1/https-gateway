@@ -49,6 +49,8 @@ case $COMMAND in
     ;;
   up-local)
     echo "--- Starting local gateway... ---"
+    docker network inspect "$WEB_GATEWAY_NETWORK" >/dev/null 2>&1 ||
+      docker network create "$WEB_GATEWAY_NETWORK" || exit 1
     docker-compose -f docker-compose.local.yaml up -d
     ;;
   down-local)
@@ -57,7 +59,7 @@ case $COMMAND in
     ;;
   reload)
     echo "--- Reloading Nginx configuration... ---"
-    docker-compose exec nginx nginx -s reload
+    docker-compose exec -T nginx nginx -t && docker-compose exec -T nginx nginx -s reload
     ;;
   logs)
     echo "--- Nginx logs (press Ctrl+C to exit)... ---"

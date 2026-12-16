@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Generates a self-signed certificate for local development.
+set -e
 
 # Check if openssl is installed
 if ! command -v openssl &> /dev/null; then
@@ -17,6 +18,10 @@ if [ -z "$DOMAIN" ]; then
 fi
 
 # Create ssl directory if it doesn't exist
+if [[ ! $DOMAIN =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+  echo "Invalid domain name." >&2
+  exit 1
+fi
 mkdir -p nginx/ssl
 
 KEY_FILE="nginx/ssl/${DOMAIN}.key"
@@ -29,7 +34,13 @@ fi
 
 echo "Generating self-signed certificate for $DOMAIN..."
 
+SAN="DNS:$DOMAIN"
+if [[ $DOMAIN =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  SAN="IP:$DOMAIN"
+fi
 openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+  -config <(printf '[req]\ndistinguished_name=dn\n[dn]\n[extensions]\nsubjectAltName=%s\n' "$SAN") \
+  -extensions extensions \
   -keyout "$KEY_FILE" \
   -out "$CERT_FILE" \
   -subj "/C=XX/ST=Local/L=Local/O=LocalDev/OU=Dev/CN=$DOMAIN"

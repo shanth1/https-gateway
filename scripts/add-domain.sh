@@ -33,7 +33,9 @@ prompt_input() {
 
 
 # --- Main Script ---
+docker-compose exec -T nginx test -d /etc/letsencrypt || print_error "Start the production gateway first."
 prompt_input "Enter the domain name (e.g., app.example.com): " DOMAIN
+[[ $DOMAIN =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || print_error "Invalid domain name."
 prompt_input "Enter your email (for Let's Encrypt notifications): " EMAIL
 
 echo ""
@@ -71,27 +73,34 @@ case $PROXY_TYPE in
 esac
 
 print_header "Step 1: Preparing Nginx Configuration"
-cp "$TEMPLATE_FILE" "$CONFIG_FILE"
+[[ ${SERVICE_NAME:-$TARGET_ADDRESS} =~ ^[a-zA-Z0-9_.-]+$ ]] || print_error "Invalid proxy target."
+[[ $SERVICE_PORT =~ ^[0-9]{1,5}$ ]] && (( 10#$SERVICE_PORT >= 1 && 10#$SERVICE_PORT <= 65535 )) ||
+  print_error "Invalid port."
 
-sed -i.bak "s/<DOMAIN>/$DOMAIN/g" "$CONFIG_FILE"
-if [ -n "$SERVICE_NAME" ]; then
-  sed -i.bak "s/<SERVICE_NAME>/$SERVICE_NAME/g" "$CONFIG_FILE"
+WORK_DIR=$(mktemp -d nginx/conf.d/.add.XXXXXX)
+trap 'rm -rf "$WORK_DIR"' EXIT
+sed -e "s/<DOMAIN>/$DOMAIN/g" -e "s/<SERVICE_NAME>/$SERVICE_NAME/g" \
+    -e "s/<TARGET_ADDRESS>/$TARGET_ADDRESS/g" -e "s/<SERVICE_PORT>/$SERVICE_PORT/g" \
+    "$TEMPLATE_FILE" > "$WORK_DIR/https"
+awk '/server {/ && seen {exit} /server {/ {seen=1} {print}' "$WORK_DIR/https" > "$WORK_DIR/http"
+
+reload_nginx() {
+  docker-compose exec -T nginx nginx -t && docker-compose exec -T nginx nginx -s reload
+}
+
+rollback() {
+  if [ -f "$WORK_DIR/previous" ]; then
+    mv "$WORK_DIR/previous" "$CONFIG_FILE"
+  else
+    rm -f "$CONFIG_FILE"
+  fi
+  rm -rf "$WORK_DIR"
+  reload_nginx
+}
+
+if [ -f "$CONFIG_FILE" ]; then
+  cp "$CONFIG_FILE" "$WORK_DIR/previous"
 fi
-if [ -n "$TARGET_ADDRESS" ]; then
-  sed -i.bak "s/<TARGET_ADDRESS>/$TARGET_ADDRESS/g" "$CONFIG_FILE"
-fi
-sed -i.bak "s/<SERVICE_PORT>/$SERVICE_PORT/g" "$CONFIG_FILE"
-rm "${CONFIG_FILE}.bak"
-
-# Save the full config for later and create a temporary HTTP-only version
-cp "$CONFIG_FILE" "${CONFIG_FILE}.with_ssl"
-# This awk command extracts the first "server {}" block (the HTTP one)
-awk '/server {/ && seen {exit} /server {/ {seen=1} {print}' "$CONFIG_FILE" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "$CONFIG_FILE"
-
-print_header "Step 2: Reloading Nginx with Temporary HTTP Configuration"
-docker-compose exec nginx nginx -s reload
-
-print_header "Step 3: Requesting Let's Encrypt Certificate for $DOMAIN"
 STAGING_ARG=""
 read -p "Use Let's Encrypt staging server (for testing)? (y/n) " -n 1 -r
 echo
@@ -99,26 +108,31 @@ if [[ $REPLY =~ ^[Yy]$ ]]; then
   STAGING_ARG="--staging"
 fi
 
-docker-compose run --rm certbot certonly --webroot -w /var/www/certbot \
+trap rollback EXIT
+print_header "Step 2: Preparing HTTP challenge"
+if [ ! -f "$WORK_DIR/previous" ]; then
+  mv "$WORK_DIR/http" "$CONFIG_FILE"
+  reload_nginx
+fi
+
+print_header "Step 3: Requesting Let's Encrypt Certificate for $DOMAIN"
+if ! docker-compose run --rm certbot certonly --webroot -w /var/www/certbot \
   $STAGING_ARG \
-  -d "$DOMAIN" \
+  -d "$DOMAIN" --cert-name "$DOMAIN" \
   --email "$EMAIL" \
   --rsa-key-size 4096 \
   --agree-tos \
-  --non-interactive
-
-if [ $? -ne 0 ]; then
+  --non-interactive; then
   print_header "ERROR: Certificate acquisition failed. Cleaning up..."
-  rm "$CONFIG_FILE"
-  rm "${CONFIG_FILE}.with_ssl"
-  docker-compose exec nginx nginx -s reload
   print_error "Failed to obtain the certificate."
 fi
 
 print_header "Step 4: Restoring Full HTTPS Configuration"
-mv "${CONFIG_FILE}.with_ssl" "$CONFIG_FILE"
+mv "$WORK_DIR/https" "$CONFIG_FILE"
 
 print_header "Step 5: Final Nginx Reload to Activate SSL"
-docker-compose exec nginx nginx -s reload
+reload_nginx
+trap - EXIT
+rm -rf "$WORK_DIR"
 
 print_success "$DOMAIN"

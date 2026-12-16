@@ -9,7 +9,7 @@ if [ -f .env ]; then
 fi
 
 # Step 1: Create the external Docker network if it doesn't exist
-if ! docker network inspect "${WEB_GATEWAY_NETWORK}" >/dev/null 2&>1; then
+if ! docker network inspect "${WEB_GATEWAY_NETWORK}" >/dev/null 2>&1; then
   echo "Creating Docker network '${WEB_GATEWAY_NETWORK}'..."
   docker network create "${WEB_GATEWAY_NETWORK}"
 else
@@ -23,16 +23,18 @@ CERT_VOLUME="${COMPOSE_PROJECT_NAME}_certbot_certs"
 # This is the most reliable method and does not depend on host-specific volume paths.
 if docker volume inspect "$CERT_VOLUME" >/dev/null 2>&1 && \
    docker run --rm -v "${CERT_VOLUME}:/etc/letsencrypt" busybox:1.36 \
-   [ -f "/etc/letsencrypt/options-ssl-nginx.conf" ] && \
+   grep -q 'ssl_protocols' /etc/letsencrypt/options-ssl-nginx.conf && \
    docker run --rm -v "${CERT_VOLUME}:/etc/letsencrypt" busybox:1.36 \
-   [ -f "/etc/letsencrypt/ssl-dhparams.pem" ]; then
+   grep -q 'BEGIN DH PARAMETERS' /etc/letsencrypt/ssl-dhparams.pem; then
     echo "TLS parameters already exist in the Docker volume."
 else
     echo "Downloading recommended TLS parameters..."
     mkdir -p ./.tmp_certs
-    curl -s https://raw.githubusercontent.com/certbot/certbot/master/certbot-nginx/certbot_nginx/_internal/tls_configs/options-ssl-nginx.conf > ./.tmp_certs/options-ssl-nginx.conf
-    curl -s https://raw.githubusercontent.com/certbot/certbot/master/certbot/certbot/ssl-dhparams.pem > ./.tmp_certs/ssl-dhparams.pem
+    curl -fsSL https://raw.githubusercontent.com/certbot/certbot/master/certbot-nginx/certbot_nginx/_internal/tls_configs/options-ssl-nginx.conf > ./.tmp_certs/options-ssl-nginx.conf
+    curl -fsSL https://raw.githubusercontent.com/certbot/certbot/master/certbot/certbot/ssl-dhparams.pem > ./.tmp_certs/ssl-dhparams.pem
 
+    grep -q 'ssl_protocols' ./.tmp_certs/options-ssl-nginx.conf
+    grep -q 'BEGIN DH PARAMETERS' ./.tmp_certs/ssl-dhparams.pem
     echo "Copying parameters into the Docker volume..."
     # Use a temporary container to copy the downloaded files into the named volume
     docker run --rm \
