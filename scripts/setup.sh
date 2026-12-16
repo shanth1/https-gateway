@@ -30,8 +30,9 @@ if docker volume inspect "$CERT_VOLUME" >/dev/null 2>&1 && \
 else
     echo "Downloading recommended TLS parameters..."
     mkdir -p ./.tmp_certs
-    curl -fsSL https://raw.githubusercontent.com/certbot/certbot/master/certbot-nginx/certbot_nginx/_internal/tls_configs/options-ssl-nginx.conf > ./.tmp_certs/options-ssl-nginx.conf
-    curl -fsSL https://raw.githubusercontent.com/certbot/certbot/master/certbot/certbot/ssl-dhparams.pem > ./.tmp_certs/ssl-dhparams.pem
+    CERTBOT_URL="https://raw.githubusercontent.com/certbot/certbot/v5.12.0/certbot/src/certbot"
+    curl -fsSL "$CERTBOT_URL/_internal/plugins/nginx/tls_configs/options-ssl-nginx.conf" > ./.tmp_certs/options-ssl-nginx.conf
+    curl -fsSL "$CERTBOT_URL/ssl-dhparams.pem" > ./.tmp_certs/ssl-dhparams.pem
 
     grep -q 'ssl_protocols' ./.tmp_certs/options-ssl-nginx.conf
     grep -q 'BEGIN DH PARAMETERS' ./.tmp_certs/ssl-dhparams.pem
