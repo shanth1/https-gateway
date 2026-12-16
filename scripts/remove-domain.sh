@@ -33,21 +33,21 @@ fi
 
 echo ""
 echo "### Removing Nginx configuration for $DOMAIN... ###"
-if ! docker-compose exec -T nginx test -d /etc/letsencrypt; then
+if ! "$(dirname "$0")/compose.sh" exec -T nginx test -d /etc/letsencrypt; then
   echo "Start the production gateway first." >&2
   exit 1
 fi
 CONFIG_FILE="nginx/conf.d/${DOMAIN}.conf"
 BACKUP=$(mktemp nginx/conf.d/.remove.XXXXXX)
 mv "$CONFIG_FILE" "$BACKUP"
-if ! docker-compose exec -T nginx nginx -t || ! docker-compose exec -T nginx nginx -s reload; then
+if ! "$(dirname "$0")/compose.sh" exec -T nginx nginx -t || ! "$(dirname "$0")/compose.sh" exec -T nginx nginx -s reload; then
   mv "$BACKUP" "$CONFIG_FILE"
   exit 1
 fi
 rm "$BACKUP"
 
 echo "### Deleting Let's Encrypt certificate for $DOMAIN... ###"
-if ! docker-compose run --rm certbot delete --non-interactive --cert-name "$DOMAIN"; then
+if ! "$(dirname "$0")/compose.sh" run --rm certbot delete --non-interactive --cert-name "$DOMAIN"; then
   echo "Domain removed, but certificate deletion failed for $DOMAIN." >&2
   exit 1
 fi

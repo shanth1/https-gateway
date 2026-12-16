@@ -41,33 +41,33 @@ case $COMMAND in
     ;;
   up)
     echo "--- Starting production gateway... ---"
-    docker-compose up -d
+    "$(dirname "$0")/scripts/compose.sh" up -d
     ;;
   down)
     echo "--- Stopping production gateway... ---"
-    docker-compose down
+    "$(dirname "$0")/scripts/compose.sh" down
     ;;
   up-local)
     echo "--- Starting local gateway... ---"
     docker network inspect "$WEB_GATEWAY_NETWORK" >/dev/null 2>&1 ||
       docker network create "$WEB_GATEWAY_NETWORK" || exit 1
-    docker-compose -f docker-compose.local.yaml up -d
+    "$(dirname "$0")/scripts/compose.sh" -f docker-compose.local.yaml up -d
     ;;
   down-local)
     echo "--- Stopping local gateway... ---"
-    docker-compose -f docker-compose.local.yaml down
+    "$(dirname "$0")/scripts/compose.sh" -f docker-compose.local.yaml down
     ;;
   reload)
     echo "--- Reloading Nginx configuration... ---"
-    docker-compose exec -T nginx nginx -t && docker-compose exec -T nginx nginx -s reload
+    "$(dirname "$0")/scripts/compose.sh" exec -T nginx nginx -t && "$(dirname "$0")/scripts/compose.sh" exec -T nginx nginx -s reload
     ;;
   logs)
     echo "--- Nginx logs (press Ctrl+C to exit)... ---"
-    docker-compose logs -f nginx
+    "$(dirname "$0")/scripts/compose.sh" logs -f nginx
     ;;
   status)
     echo "--- Gateway container status... ---"
-    docker-compose ps
+    "$(dirname "$0")/scripts/compose.sh" ps
     ;;
   add)
     ./scripts/add-domain.sh
