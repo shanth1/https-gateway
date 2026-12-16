@@ -33,7 +33,7 @@ prompt_input() {
 
 
 # --- Main Script ---
-docker-compose exec -T nginx test -d /etc/letsencrypt || print_error "Start the production gateway first."
+"$(dirname "$0")/compose.sh" exec -T nginx test -d /etc/letsencrypt || print_error "Start the production gateway first."
 prompt_input "Enter the domain name (e.g., app.example.com): " DOMAIN
 [[ $DOMAIN =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || print_error "Invalid domain name."
 prompt_input "Enter your email (for Let's Encrypt notifications): " EMAIL
@@ -85,7 +85,7 @@ sed -e "s/<DOMAIN>/$DOMAIN/g" -e "s/<SERVICE_NAME>/$SERVICE_NAME/g" \
 awk '/server {/ && seen {exit} /server {/ {seen=1} {print}' "$WORK_DIR/https" > "$WORK_DIR/http"
 
 reload_nginx() {
-  docker-compose exec -T nginx nginx -t && docker-compose exec -T nginx nginx -s reload
+  "$(dirname "$0")/compose.sh" exec -T nginx nginx -t && "$(dirname "$0")/compose.sh" exec -T nginx nginx -s reload
 }
 
 rollback() {
@@ -116,7 +116,7 @@ if [ ! -f "$WORK_DIR/previous" ]; then
 fi
 
 print_header "Step 3: Requesting Let's Encrypt Certificate for $DOMAIN"
-if ! docker-compose run --rm certbot certonly --webroot -w /var/www/certbot \
+if ! "$(dirname "$0")/compose.sh" run --rm certbot certonly --webroot -w /var/www/certbot \
   $STAGING_ARG \
   -d "$DOMAIN" --cert-name "$DOMAIN" \
   --email "$EMAIL" \

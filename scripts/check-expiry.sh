@@ -5,4 +5,4 @@ echo "### Checking SSL certificate expiration dates... ###"
 
 # The 'certificates' command is the official and most reliable way
 # to get information about certificates managed by certbot.
-docker-compose run --rm certbot certificates
+"$(dirname "$0")/compose.sh" run --rm certbot certificates
